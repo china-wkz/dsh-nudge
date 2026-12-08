@@ -56,7 +56,7 @@ const footer = [
   '      config:',
   '        enabled: true',
   '        silenceLimit: 3',
-  '        preset: standard',
+  "        preset: '*'",
   '        skipSubagents: true',
 ]
 
