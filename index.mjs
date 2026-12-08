@@ -91,6 +91,13 @@ function hasText(message) {
     && block.text.trim() !== '')
 }
 
+/** Whether an assistant message carries a thinking block. */
+function hasReasoning(message) {
+  const content = message?.content
+  if (!Array.isArray(content)) return false
+  return content.some(block => block?.type === 'reasoning')
+}
+
 /** Unwrap a volatile config reference; plain values pass through. */
 function unwrap(value) {
   if (value !== null && typeof value === 'object' && typeof value.get === 'function') {
@@ -190,6 +197,11 @@ export function apply(ctx, config) {
         const message = event.data?.message ?? event.data
         if (hasText(message)) {
           state.delete(session)
+          return
+        }
+        if (!hasReasoning(message)) {
+          // A pure tool-call step: tool calls never count as a thinking round.
+          stateOf(session).lastEventAt = now
           return
         }
         const current = stateOf(session)

@@ -16,8 +16,8 @@ comes first. **It only reminds; it never blocks a tool call.**
 - **Always-on working rules** — the standard preset's persona carries the rule
   block: say what you are about to do before each tool call, and report after
   each completed stage.
-- **Tool calls never count** — the unit is a model turn: one reasoning/action
-  round counts once, no matter how many tools it calls.
+- **Tool calls never count** — only turns that carry reasoning count; a tool-only
+  turn without reasoning does not, no matter how many tools it calls.
 - **Two reminder axes, whichever fires first**:
   - `silenceLimit` (default 3) consecutive turns with no user-facing text;
   - or any single turn running longer than `turnSeconds` (default 120 s), so one
@@ -85,8 +85,8 @@ the components (the row's **Configure** control opens the same form). Controls:
 
 Two independent signals, whichever fires first:
 
-- **Turns**: one reasoning/action round counts once, no matter how many tools it
-  calls;
+- **Turns**: only rounds that carry reasoning count, no matter how many tools a
+  round calls; tool-only rounds without reasoning do not;
 - **Single-turn duration**: how long one round took from request to result; tool
   calls do not count.
 

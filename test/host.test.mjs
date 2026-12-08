@@ -33,7 +33,24 @@ const preStep = (handlers, a) => handlers.get('agent/pre-step')({ agent: a, step
 function silentStep(handlers, a) {
   handlers.get('session/event')(a.session, {
     type: 'assistant/message',
-    data: { turn: 1, step: 1, message: { role: 'assistant', content: [] }, stream: [] },
+    data: {
+      turn: 1, step: 1, stream: [],
+      message: { role: 'assistant', content: [{ type: 'reasoning', text: 'hmm' }] },
+    },
+  })
+}
+
+// A step that only calls tools carries neither text nor reasoning.
+function toolOnlyStep(handlers, a) {
+  handlers.get('session/event')(a.session, {
+    type: 'assistant/message',
+    data: {
+      turn: 1, step: 1, stream: [],
+      message: {
+        role: 'assistant',
+        content: [{ type: 'tool-call', id: 'c1', name: 'pwsh', arguments: '{}' }],
+      },
+    },
   })
 }
 function spokenStep(handlers, a, text = '我先改这个文件') {
@@ -233,6 +250,17 @@ function spokenStep(handlers, a, text = '我先改这个文件') {
   const decision = await preStep(handlers, a)
   assert.equal(decision.messages.length, 1)
   assert.equal(decision.messages[0].content[0].text, 'hi there')
+}
+
+// Tool-call-only steps never count as thinking rounds.
+{
+  const { handlers } = harness({ turnSeconds: 0 })
+  const a = agent()
+  for (let i = 0; i < 10; i += 1) {
+    await preStep(handlers, a)
+    toolOnlyStep(handlers, a)
+  }
+  assert.equal((await preStep(handlers, a)).messages.length, 0)
 }
 
 // Master switch: no listeners at all.
