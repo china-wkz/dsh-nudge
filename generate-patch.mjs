@@ -44,13 +44,11 @@ const footer = [
   '',
   '# 连续沉默提醒的宿主行（包名按 profile 解析）。',
   '# 常用设置项（改完等配置热重载，或重启一次）：',
-  '#   enabled        true/false  总开关',
   '#   silenceLimit        3      回合提醒阈值（0 关闭）',
   '#   turnSeconds         120    单次思考时长阈值，秒（0 关闭）',
-
   "#   preset              '*'    只对哪个预设生效",
+  '#   skipSubagents       true   子智能体是否也提醒',
   '#   reminder            ...    提醒正文',
-  '#   enabled             true   总开关（等同插件行开关）',
   '- insert:',
   '    - id: standard-mode-kit',
   "      name: 'dsh-nudge'",
@@ -58,8 +56,8 @@ const footer = [
   '        enabled: true',
   '        silenceLimit: 3',
   '        turnSeconds: 120',
-
   "        preset: '*'",
+  '        skipSubagents: true',
 ]
 
 fs.writeFileSync(OUT, header.concat(block, footer).join('\n') + '\n', 'utf8')

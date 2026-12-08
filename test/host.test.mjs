@@ -121,7 +121,7 @@ function spokenStep(handlers, a, text = '我先改这个文件') {
   assert.equal((await preStep(onlyStandard.handlers, b)).messages.length, 0)
 }
 
-// Subagent sessions are always skipped.
+// Subagent sessions are skipped by default, and can be included on demand.
 {
   const { handlers } = harness()
   const child = agent({ origin: 'subagent', delegationDepth: 1 })
@@ -130,6 +130,14 @@ function spokenStep(handlers, a, text = '我先改这个文件') {
     silentStep(handlers, child)
   }
   assert.equal((await preStep(handlers, child)).messages.length, 0)
+
+  const included = harness({ skipSubagents: false, turnSeconds: 0 })
+  const child2 = agent({ origin: 'subagent', delegationDepth: 1 })
+  for (let i = 0; i < 3; i += 1) {
+    await preStep(included.handlers, child2)
+    silentStep(included.handlers, child2)
+  }
+  assert.equal((await preStep(included.handlers, child2)).messages.length, 1)
 }
 
 // Invalid values fall back to defaults.

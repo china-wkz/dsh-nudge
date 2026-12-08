@@ -87,10 +87,10 @@ Two independent signals, whichever fires first:
 | Turn reminder threshold (`silenceLimit`) | `3` | Silent turns before one reminder; `0` disables this axis |
 | Single-turn duration threshold (`turnSeconds`) | `120` s | A round longer than this triggers a reminder on the next step; `0` disables this axis |
 | Preset (`preset`) | `*` | A preset id, or `*` for every preset; common: `standard` / `ptc` / `minimal` / `cordis` |
-| Reminder text (`reminder`) | by OS language | The sentence injected into the conversation verbatim |
+| Reminder text (`reminder`) | by OS language | The sentence injected into the conversation verbatim |`n| Remind subagents (`skipSubagents`) | off | Include subagent sessions in the reminders |
 
 The two axes are OR-ed; set one to 0 to use only the other. The master switch is
-the plugin row toggle, and subagent sessions are always skipped. Values are
+the plugin row toggle; subagent sessions are skipped unless the switch is on. Values are
 stored through the standard settings machinery into the profile's
 `cordis.patch.yml`, survive restarts, and can be reset per field.
 

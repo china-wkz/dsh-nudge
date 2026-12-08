@@ -48,6 +48,8 @@ export const Config = z.object({
     .description('单次思考超过多少秒就在下一步提醒；0 关闭该轴').volatile(),
   preset: z.string().default('*')
     .description('只对哪个预设生效，* 表示全部').volatile(),
+  skipSubagents: z.boolean().default(true)
+    .description('子智能体会话是否也提醒').volatile(),
   reminder: z.string().default(DEFAULT_REMINDER)
     .description('提醒正文').volatile(),
   // 已废弃的旧字段，仅为兼容已保存的配置保留，不再参与任何判断。
@@ -99,6 +101,7 @@ function resolveConfig(config) {
     preset: typeof source.preset === 'string' && source.preset.trim() !== ''
       ? source.preset.trim()
       : '*',
+    skipSubagents: typeof source.skipSubagents === 'boolean' ? source.skipSubagents : true,
     reminder: typeof source.reminder === 'string' && source.reminder.trim() !== ''
       ? source.reminder
       : DEFAULT_REMINDER,
@@ -135,7 +138,8 @@ export function apply(ctx, config) {
     try {
       if (agent === undefined || agent.session === undefined) return false
       const header = agent.session.header
-      if (header?.origin === 'subagent' || (header?.delegationDepth ?? 0) > 0) return false
+      if (options.skipSubagents
+        && (header?.origin === 'subagent' || (header?.delegationDepth ?? 0) > 0)) return false
       if (options.preset === '*') return true
       const presets = ctx.get('agentPresets')
       if (presets === undefined) return false
