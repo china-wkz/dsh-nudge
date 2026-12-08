@@ -111,7 +111,7 @@ const state = {
   failed: false,
   silenceLimit: { text: '3', overridden: false, invalid: false },
   turnSeconds: { text: '180', overridden: false, invalid: false },
-  preset: { text: '*', overridden: false, invalid: false },
+  presets: { text: '*', overridden: false, invalid: false },
   skipSubagents: { text: 'true', overridden: false, invalid: false },
   reminder: { text: 'hello', overridden: false, invalid: false },
 }

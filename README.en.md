@@ -26,8 +26,9 @@ comes first. **It only reminds; it never blocks a tool call.**
   counts, so a model that keeps narrating is never interrupted.
 - **All presets by default** — reminders apply to every agent preset (PTC,
   Minimal and Creator included); narrow it to one preset in settings.
-- **Settings page** — sliders for the thresholds, a dropdown for the preset, a
-  switch for subagents, and a box for the reminder text, each with a clear hint.
+- **Settings page** — sliders for the thresholds, multi-select buttons for the
+  preset, a switch for subagents, and a box for the reminder text; colors follow
+  the host's light/dark theme tokens.
 - **Never blocks** — a reminder is one appended message; it never vetoes,
   rewrites or delays a tool call.
 - **No runtime dependencies** — Node built-ins and the DSH-provided config
@@ -93,7 +94,7 @@ Two independent signals, whichever fires first:
 |---|---|---|
 | Turn reminder threshold (`silenceLimit`) | `3` | Silent turns before one reminder; `0` disables this axis |
 | Single-turn duration threshold (`turnSeconds`) | `120` s | A round longer than this triggers a reminder on the next step; `0` disables this axis |
-| Preset (`preset`) | `*` | A preset id, or `*` for every preset; common: `standard` / `ptc` / `minimal` / `cordis` |
+| Presets (`presets`) | all | Multi-select: `standard` / `ptc` / `minimal` / `cordis`; All or an empty selection means `*` |
 | Remind subagents (`skipSubagents`) | off | Include subagent sessions in the reminders |
 | Reminder text (`reminder`) | by OS language | The sentence injected into the conversation verbatim |
 

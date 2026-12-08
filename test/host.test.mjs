@@ -179,6 +179,25 @@ function spokenStep(handlers, a, text = '我先改这个文件') {
   assert.equal((await preStep(included.handlers, child2)).messages.length, 1)
 }
 
+// Multiple presets can be selected at once.
+{
+  const both = harness({ presets: ['minimal', 'ptc'], turnSeconds: 0 })
+  const a = agent()
+  for (let i = 0; i < 3; i += 1) {
+    await preStep(both.handlers, a)
+    silentStep(both.handlers, a)
+  }
+  assert.equal((await preStep(both.handlers, a)).messages.length, 0)
+
+  const b = agent()
+  const minimal = harness({ presets: ['minimal', 'ptc'], turnSeconds: 0 }, { preset: 'minimal' })
+  for (let i = 0; i < 3; i += 1) {
+    await preStep(minimal.handlers, b)
+    silentStep(minimal.handlers, b)
+  }
+  assert.equal((await preStep(minimal.handlers, b)).messages.length, 1)
+}
+
 // Invalid values fall back to defaults.
 {
   const { handlers } = harness({ silenceLimit: -1, turnSeconds: -5 })

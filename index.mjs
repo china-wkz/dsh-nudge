@@ -50,7 +50,9 @@ export const Config = z.object({
   turnSeconds: z.number().step(1).min(0).default(120)
     .description('单次思考超过多少秒就在下一步提醒；0 关闭该轴').volatile(),
   preset: z.string().default('*')
-    .description('只对哪个预设生效，* 表示全部').volatile(),
+    .description('旧字段：单个预设 id，* 表示全部'),
+  presets: z.array(z.string()).default([])
+    .description('生效的预设列表，* 表示全部；为空时回退到 preset').volatile(),
   skipSubagents: z.boolean().default(true)
     .description('子智能体会话是否也提醒').volatile(),
   reminder: z.string().default(DEFAULT_REMINDER)
@@ -104,6 +106,9 @@ function resolveConfig(config) {
     preset: typeof source.preset === 'string' && source.preset.trim() !== ''
       ? source.preset.trim()
       : '*',
+    presets: Array.isArray(source.presets)
+      ? source.presets.filter(value => typeof value === 'string' && value.trim() !== '')
+      : [],
     skipSubagents: typeof source.skipSubagents === 'boolean' ? source.skipSubagents : true,
     reminder: typeof source.reminder === 'string' && source.reminder.trim() !== ''
       ? source.reminder
@@ -151,10 +156,13 @@ export function apply(ctx, config) {
       const header = agent.session.header
       if (options.skipSubagents
         && (header?.origin === 'subagent' || (header?.delegationDepth ?? 0) > 0)) return false
-      if (options.preset === '*') return true
+      const wanted = options.presets.length > 0
+        ? options.presets
+        : (options.preset === '*' ? ['*'] : [options.preset])
+      if (wanted.includes('*')) return true
       const presets = ctx.get('agentPresets')
       if (presets === undefined) return false
-      return presets.presetForSession(agent.session) === options.preset
+      return wanted.includes(presets.presetForSession(agent.session))
     } catch {
       return false
     }
