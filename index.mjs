@@ -1,14 +1,13 @@
 /**
- * dsh-nudge - standard-mode narration kit.
+ * dsh-nudge - narration kit.
  *
- * Two layers keep the model talking while it works:
- * - a reminder notice after a run of silent tool calls, and
- * - a hard gate that refuses the next tool call once the silence gets worse,
- *   forcing one short status sentence before the model may continue.
+ * Counts model turns ("steps"), not tool calls: a step that calls ten tools is
+ * one step, a step that says one sentence resets the count. After a run of
+ * silent steps a reminder is appended to the next request; once the silence
+ * gets worse, the next tool call is denied until the model says something.
  *
- * Any assistant text or a new turn resets the silence count, so a model that
- * keeps narrating is never interrupted. Advisory by default: the gate is
- * escalation, not constant friction, and every failure path falls back to the
+ * Any assistant text or a new user turn resets the count, so a model that
+ * keeps narrating is never interrupted. Every failure path falls back to the
  * downstream decision.
  */
 
@@ -29,8 +28,8 @@ function osLocale() {
 const CHINESE = osLocale().startsWith('zh')
 
 const DEFAULT_REMINDER = CHINESE
-  ? '工作规范提醒：你已连续多步没有向用户说明进展。继续之前，先用一两句话讲清当前进度和下一步；若刚说明过，可忽略本条。'
-  : 'Narration reminder: you have gone several steps without telling the user what is happening. '
+  ? '工作规范提醒：你已经连续多个回合没有向用户说明进展。继续之前，先用一两句话讲清当前进度和下一步；若刚说明过，可忽略本条。'
+  : 'Narration reminder: you have gone several turns without telling the user what is happening. '
     + 'Before continuing, say in one or two sentences where things stand and what you will do next. '
     + 'Ignore this if you just did.'
 
@@ -40,9 +39,9 @@ const DEFAULT_SUMMARY = CHINESE ? '工作规范：先说明再继续' : 'Narrati
 export const Config = z.object({
   enabled: z.boolean().default(true).description('插件总开关'),
   silenceLimit: z.number().step(1).min(1).default(3)
-    .description('连续多少次工具调用没说话才提醒').volatile(),
+    .description('连续多少个模型回合没说话才提醒').volatile(),
   gateAfter: z.number().step(1).min(0).default(6)
-    .description('连续多少次没说话就阻断下一次工具调用；0 表示不阻断').volatile(),
+    .description('连续多少个回合没说话就阻断下一次工具调用；0 表示不阻断').volatile(),
   preset: z.string().default('*')
     .description('只对哪个预设生效，* 表示全部').volatile(),
   reminder: z.string().default(DEFAULT_REMINDER)
@@ -98,8 +97,8 @@ function resolveConfig(config) {
 /** Model-facing reason the gate returns to the blocked call. */
 function gateReason(after, chinese) {
   return chinese
-    ? `你已经连续 ${after} 次工具调用没有对用户说话。先用一两句话说明当前进度和下一步，然后重新调用这个工具。`
-    : `You have gone ${after} tool calls without telling the user anything. `
+    ? `你已经连续 ${after} 个回合没有对用户说话。先用一两句话说明当前进度和下一步，然后重新调用这个工具。`
+    : `You have gone ${after} turns without telling the user anything. `
       + 'Say in one or two sentences where things stand and what you will do next, then retry this tool call.'
 }
 
@@ -112,11 +111,17 @@ export function apply(ctx, config) {
   const options = resolveConfig(config)
   if (!options.enabled) return
 
-  /** Per-session count of silent tool calls since the last assistant text. */
-  const silence = new WeakMap()
+  /** Per-session silent-step counter and the count at which the last reminder fired. */
+  const state = new WeakMap()
 
-  /** True while a blocked call still needs the model to speak. */
-  const gated = new WeakSet()
+  const stateOf = (session) => {
+    let current = state.get(session)
+    if (current === undefined) {
+      current = { silent: 0, nudgedAt: 0 }
+      state.set(session, current)
+    }
+    return current
+  }
 
   const inScope = (agent) => {
     try {
@@ -132,65 +137,55 @@ export function apply(ctx, config) {
     }
   }
 
-  // Any assistant text or a new turn means the model is (still) talking: reset.
+  // Count turns without user-facing text; any text or a new turn starts over.
   ctx.on('session/event', (session, event) => {
     try {
       if (session === undefined || event === undefined) return
-      if (event.type === 'assistant/message' && hasText(event.data)) {
-        silence.set(session, 0)
-        gated.delete(session)
+      if (event.type === 'assistant/message') {
+        if (hasText(event.data)) {
+          state.delete(session)
+        } else {
+          stateOf(session).silent += 1
+        }
         return
       }
-      if (event.type === 'turn/start') {
-        silence.set(session, 0)
-        gated.delete(session)
-      }
+      if (event.type === 'turn/start') state.delete(session)
     } catch {
       // Advisory plugin: never interfere with session logging.
     }
   })
 
-  // Gate: once the silence crosses the threshold, refuse the next call until
-  // the model says something. The denial itself is the feedback.
+  // Reminder: appended to the next request instead of waiting for a tool call.
+  ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
+    const decision = await next()
+    try {
+      if (decision.kind === 'reject' || signal?.aborted || !inScope(agent)) return decision
+      const current = stateOf(agent.session)
+      if (current.silent < options.silenceLimit) return decision
+      if (current.silent <= current.nudgedAt) return decision
+      current.nudgedAt = current.silent
+      return {
+        ...decision,
+        messages: [...decision.messages, reminderMessage(options.reminder, DEFAULT_SUMMARY)],
+      }
+    } catch {
+      return decision
+    }
+  })
+
+  // Gate: silence past the hard threshold refuses the next tool call.
   ctx.on('tools/pre-execute', async (exec, next) => {
     const downstream = await next()
     try {
       const agent = exec?.agent
       if (downstream.kind !== 'allow' || !inScope(agent)) return downstream
-      const session = agent.session
       if (options.gateAfter <= 0) return downstream
-      const count = silence.get(session) ?? 0
-      if (count < options.gateAfter) return downstream
-      silence.set(session, 0)
-      gated.add(session)
+      const current = stateOf(agent.session)
+      if (current.silent < options.gateAfter) return downstream
+      state.delete(agent.session)
       return { kind: 'deny', reason: gateReason(options.gateAfter, CHINESE) }
     } catch {
       return downstream
-    }
-  })
-
-  ctx.on('tools/post-execute', async (exec, _result, next) => {
-    let reminder
-    try {
-      const agent = exec?.agent
-      if (inScope(agent)) {
-        const session = agent.session
-        const count = (silence.get(session) ?? 0) + 1
-        silence.set(session, count)
-        // Remind on every multiple of the soft threshold; the gate escalates
-        // separately and is not cancelled by a notice.
-        if (count % options.silenceLimit === 0) {
-          reminder = reminderMessage(options.reminder, DEFAULT_SUMMARY)
-        }
-      }
-    } catch {
-      reminder = undefined
-    }
-    const downstream = await next()
-    if (reminder === undefined || downstream === undefined) return downstream
-    return {
-      ...downstream,
-      additionalContexts: [reminder, ...(downstream.additionalContexts ?? [])],
     }
   })
 }

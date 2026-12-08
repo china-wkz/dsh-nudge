@@ -86,8 +86,8 @@ the components (the row's **Configure** control opens the same form).
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Reminder threshold (`silenceLimit`) | `3` | Silent tool calls before one reminder |
-| Gate threshold (`gateAfter`) | `6` | Silent tool calls before the next call is blocked; `0` disables |
+| Reminder threshold (`silenceLimit`) | `3` | Silent model turns before one reminder |
+| Gate threshold (`gateAfter`) | `6` | Silent model turns before the next call is blocked; `0` disables |
 | Preset (`preset`) | `*` | A preset id, or `*` for every preset; common: `standard` / `ptc` / `minimal` / `cordis` |
 | Reminder text (`reminder`) | by OS language | The sentence injected into the conversation |
 

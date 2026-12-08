@@ -145,8 +145,8 @@
 # 连续沉默提醒的宿主行（包名按 profile 解析）。
 # 常用设置项（改完等配置热重载，或重启一次）：
 #   enabled        true/false  总开关
-#   silenceLimit   3           提醒阈值
-#   gateAfter      6           阻断阈值（0 关闭）
+#   silenceLimit   3           连续多少个模型回合没说话才提醒
+#   gateAfter      6           连续多少个回合没说话就阻断；0 关闭
 #   preset         '*'         只对哪个预设生效
 #   reminder       ...         提醒正文
 #   enabled        true        总开关（等同插件行开关）
