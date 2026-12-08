@@ -9,7 +9,7 @@ globalThis.window = {
   },
 }
 
-await import(new URL('../client.js', import.meta.url).href)
+await import(new URL('../lib/client.js', import.meta.url).href)
 
 assert.equal(loaded.length, 1)
 const definition = loaded[0]
@@ -94,10 +94,12 @@ const ctx = {
 }
 
 client.apply(ctx)
-assert.equal(registrations.length, 1)
-assert.equal(registrations[0].options.name, 'plugins.row.config')
-assert.equal(registrations[0].options.key, 'dsh-nudge#standard-mode-kit')
-assert.equal(typeof registrations[0].component, 'function')
+assert.equal(registrations.length, 2)
+const bundleReg = registrations.find(r => r.options.name === 'plugins.bundle.config')
+const rowReg = registrations.find(r => r.options.name === 'plugins.row.config')
+assert.equal(bundleReg.options.key, 'dsh-nudge')
+assert.equal(rowReg.options.key, 'dsh-nudge#standard-mode-kit')
+assert.equal(typeof bundleReg.component, 'function')
 
 // The card renders a page and a summary without throwing.
 const state = {
@@ -117,9 +119,9 @@ const props = {
   useNudgeCard: selector => selector(state),
   save() {}, discard() {}, edit() {}, resetField() {},
 }
-const page = registrations[0].component(props)
+const page = bundleReg.component(props)
 assert.ok(page)
-const summary = registrations[0].component({ ...props, view: 'summary' })
+const summary = bundleReg.component({ ...props, view: 'summary' })
 assert.equal(summary, 'description')
 
 console.log('nudge client module tests passed')
