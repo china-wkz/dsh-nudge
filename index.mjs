@@ -186,7 +186,8 @@ export function apply(ctx, config) {
         }
         return
       }
-      if (event.type === 'turn/start') {
+      // A new turn or a message the user inserted mid-turn starts a fresh count.
+      if (event.type === 'turn/start' || String(event.type).includes('user')) {
         state.delete(session)
         return
       }

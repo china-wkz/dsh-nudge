@@ -103,6 +103,20 @@ function spokenStep(handlers, a, text = '我先改这个文件') {
   assert.equal((await preStep(handlers, a)).messages.length, 0)
 }
 
+// A user message inserted mid-turn also resets both axes.
+{
+  const { handlers } = harness({ silenceLimit: 2, turnSeconds: 60 })
+  const a = agent()
+  await preStep(handlers, a)
+  advance(90)
+  silentStep(handlers, a)
+  handlers.get('session/event')(a.session, {
+    type: 'user/message',
+    data: { content: [{ type: 'text', text: '插一句' }] },
+  })
+  assert.equal((await preStep(handlers, a)).messages.length, 0)
+}
+
 // A new user turn resets both axes.
 {
   const { handlers } = harness({ silenceLimit: 2, turnSeconds: 60 })
