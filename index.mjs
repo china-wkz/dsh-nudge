@@ -13,6 +13,9 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { appendFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 
 export const name = 'nudge'
@@ -121,14 +124,16 @@ export function apply(ctx, config) {
    * Per-session state:
    * - silent: consecutive thinking rounds with no user-facing text;
    * - startedAt: when the current thinking round began;
-   * - turnMs: how long the previous thinking round took.
+   * - turnMs: how long the previous thinking round took;
+   * - longTurn: sticky flag set by a round over the duration threshold, so a
+   *   later message cannot overwrite the signal before the next request.
    */
   const state = new WeakMap()
 
   const stateOf = (session) => {
     let current = state.get(session)
     if (current === undefined) {
-      current = { silent: 0, startedAt: null, turnMs: 0 }
+      current = { silent: 0, startedAt: null, turnMs: 0, longTurn: false }
       state.set(session, current)
     }
     return current
@@ -160,6 +165,9 @@ export function apply(ctx, config) {
         } else {
           current.silent += 1
           current.turnMs = current.startedAt === null ? 0 : Math.max(0, Date.now() - current.startedAt)
+          if (options.turnSeconds > 0 && current.turnMs >= options.turnSeconds * 1000) {
+            current.longTurn = true
+          }
         }
         return
       }
@@ -177,11 +185,20 @@ export function apply(ctx, config) {
       if (decision.kind === 'reject' || signal?.aborted || !inScope(agent)) return decision
       const current = stateOf(agent.session)
       const dueTurns = options.silenceLimit > 0 && current.silent >= options.silenceLimit
-      const dueTurn = options.turnSeconds > 0 && current.turnMs >= options.turnSeconds * 1000
+      const dueTurn = current.longTurn
+        || (options.turnSeconds > 0 && current.turnMs >= options.turnSeconds * 1000)
       current.startedAt = startedAt
       if (!dueTurns && !dueTurn) return decision
+      if (process.env.DSH_NUDGE_DEBUG === '1') {
+        try {
+          appendFileSync(join(tmpdir(), 'dsh-nudge.log'), `${new Date().toISOString()} silent=${current.silent} turnMs=${current.turnMs} longTurn=${current.longTurn} turnsDue=${dueTurns} turnDue=${dueTurn}\n`)
+        } catch {
+          // Diagnostics only.
+        }
+      }
       current.silent = 0
       current.turnMs = 0
+      current.longTurn = false
       return {
         ...decision,
         messages: [...decision.messages, reminderMessage(options.reminder, DEFAULT_SUMMARY)],
