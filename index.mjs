@@ -1,14 +1,17 @@
 /**
  * dsh-nudge - narration kit.
  *
- * Counts model turns ("steps"), not tool calls: a step that calls ten tools is
- * one step, a step that says one sentence resets the count. After a run of
- * silent steps a reminder is appended to the next request; once the silence
- * gets worse, the next tool call is denied until the model says something.
+ * Counts two independent signals, whichever crosses first:
+ * - silent model turns: a turn is one reasoning/action round, no matter how
+ *   many tools it calls;
+ * - wall-clock silence: how long it has been since the model last said
+ *   anything, so one very long thought triggers on its own.
  *
- * Any assistant text or a new user turn resets the count, so a model that
- * keeps narrating is never interrupted. Every failure path falls back to the
- * downstream decision.
+ * Any assistant text or a new user turn resets both. After the reminder
+ * threshold a notice is appended to the next request; past the gate threshold
+ * the next tool call is denied until the model says something.
+ *
+ * Every failure path falls back to the downstream decision.
  */
 
 import { randomUUID } from 'node:crypto'
@@ -28,20 +31,28 @@ function osLocale() {
 const CHINESE = osLocale().startsWith('zh')
 
 const DEFAULT_REMINDER = CHINESE
-  ? '工作规范提醒：你已经连续多个回合没有向用户说明进展。继续之前，先用一两句话讲清当前进度和下一步；若刚说明过，可忽略本条。'
-  : 'Narration reminder: you have gone several turns without telling the user what is happening. '
+  ? '工作规范提醒：你已经有一段时间没有向用户说明进展了。继续之前，先用一两句话讲清当前进度和下一步；若刚说明过，可忽略本条。'
+  : 'Narration reminder: you have gone a while without telling the user what is happening. '
     + 'Before continuing, say in one or two sentences where things stand and what you will do next. '
     + 'Ignore this if you just did.'
 
 const DEFAULT_SUMMARY = CHINESE ? '工作规范：先说明再继续' : 'Narration check: say something first'
 
-/** Row configuration. Volatile fields are editable from the Plugins page. */
+/**
+ * Row configuration. Volatile fields are editable from the Plugins page.
+ * Reminder and gate each fire when either their turn threshold or their time
+ * threshold is crossed; 0 disables that axis.
+ */
 export const Config = z.object({
   enabled: z.boolean().default(true).description('插件总开关'),
-  silenceLimit: z.number().step(1).min(1).default(3)
-    .description('连续多少个模型回合没说话才提醒').volatile(),
+  silenceLimit: z.number().step(1).min(0).default(3)
+    .description('提醒：连续多少个回合没说话就提醒；0 关闭该轴').volatile(),
+  remindAfterSeconds: z.number().step(1).min(0).default(180)
+    .description('提醒：连续多少秒没说话就提醒；0 关闭该轴').volatile(),
   gateAfter: z.number().step(1).min(0).default(6)
-    .description('连续多少个回合没说话就阻断下一次工具调用；0 表示不阻断').volatile(),
+    .description('阻断：连续多少个回合没说话就阻断；0 关闭该轴').volatile(),
+  gateAfterSeconds: z.number().step(1).min(0).default(420)
+    .description('阻断：连续多少秒没说话就阻断；0 关闭该轴').volatile(),
   preset: z.string().default('*')
     .description('只对哪个预设生效，* 表示全部').volatile(),
   reminder: z.string().default(DEFAULT_REMINDER)
@@ -76,15 +87,20 @@ function hasText(message) {
     && block.text.trim() !== '')
 }
 
+/** Non-negative integer or the fallback. */
+function count(value, fallback) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : fallback
+}
+
 /** Apply the row config defensively: bad values fall back to defaults. */
 function resolveConfig(config) {
   const source = config ?? {}
-  const limit = source.silenceLimit
-  const gate = source.gateAfter
   return {
     enabled: typeof source.enabled === 'boolean' ? source.enabled : true,
-    silenceLimit: Number.isSafeInteger(limit) && limit >= 1 ? limit : 3,
-    gateAfter: Number.isSafeInteger(gate) && gate >= 0 ? gate : 6,
+    silenceLimit: count(source.silenceLimit, 3),
+    remindAfterSeconds: count(source.remindAfterSeconds, 180),
+    gateAfter: count(source.gateAfter, 6),
+    gateAfterSeconds: count(source.gateAfterSeconds, 420),
     preset: typeof source.preset === 'string' && source.preset.trim() !== ''
       ? source.preset.trim()
       : '*',
@@ -95,10 +111,13 @@ function resolveConfig(config) {
 }
 
 /** Model-facing reason the gate returns to the blocked call. */
-function gateReason(after, chinese) {
+function gateReason(options, chinese) {
+  const turns = options.gateAfter > 0 ? `${options.gateAfter} 个回合` : ''
+  const seconds = options.gateAfterSeconds > 0 ? `${options.gateAfterSeconds} 秒` : ''
+  const by = [turns, seconds].filter(Boolean).join('或')
   return chinese
-    ? `你已经连续 ${after} 个回合没有对用户说话。先用一两句话说明当前进度和下一步，然后重新调用这个工具。`
-    : `You have gone ${after} turns without telling the user anything. `
+    ? `你已经连续 ${by}没有对用户说话。先用一两句话说明当前进度和下一步，然后重新调用这个工具。`
+    : `You have gone ${by} without telling the user anything. `
       + 'Say in one or two sentences where things stand and what you will do next, then retry this tool call.'
 }
 
@@ -111,13 +130,14 @@ export function apply(ctx, config) {
   const options = resolveConfig(config)
   if (!options.enabled) return
 
-  /** Per-session silent-step counter and the count at which the last reminder fired. */
+  /** Per-session silence: turn count, run start, and when the last reminder fired. */
   const state = new WeakMap()
 
   const stateOf = (session) => {
     let current = state.get(session)
     if (current === undefined) {
-      current = { silent: 0, nudgedAt: 0 }
+      const now = Date.now()
+      current = { silent: 0, resetAt: now, nudgedTurn: 0, nudgedAt: now }
       state.set(session, current)
     }
     return current
@@ -142,11 +162,8 @@ export function apply(ctx, config) {
     try {
       if (session === undefined || event === undefined) return
       if (event.type === 'assistant/message') {
-        if (hasText(event.data)) {
-          state.delete(session)
-        } else {
-          stateOf(session).silent += 1
-        }
+        if (hasText(event.data)) state.delete(session)
+        else stateOf(session).silent += 1
         return
       }
       if (event.type === 'turn/start') state.delete(session)
@@ -161,9 +178,15 @@ export function apply(ctx, config) {
     try {
       if (decision.kind === 'reject' || signal?.aborted || !inScope(agent)) return decision
       const current = stateOf(agent.session)
-      if (current.silent < options.silenceLimit) return decision
-      if (current.silent <= current.nudgedAt) return decision
-      current.nudgedAt = current.silent
+      const now = Date.now()
+      const turnsDue = options.silenceLimit > 0
+        && current.silent >= options.silenceLimit
+        && current.silent - current.nudgedTurn >= options.silenceLimit
+      const timeDue = options.remindAfterSeconds > 0
+        && now - current.nudgedAt >= options.remindAfterSeconds * 1000
+      if (!turnsDue && !timeDue) return decision
+      current.nudgedTurn = current.silent
+      current.nudgedAt = now
       return {
         ...decision,
         messages: [...decision.messages, reminderMessage(options.reminder, DEFAULT_SUMMARY)],
@@ -179,11 +202,14 @@ export function apply(ctx, config) {
     try {
       const agent = exec?.agent
       if (downstream.kind !== 'allow' || !inScope(agent)) return downstream
-      if (options.gateAfter <= 0) return downstream
       const current = stateOf(agent.session)
-      if (current.silent < options.gateAfter) return downstream
+      const now = Date.now()
+      const turnsDue = options.gateAfter > 0 && current.silent >= options.gateAfter
+      const timeDue = options.gateAfterSeconds > 0
+        && now - current.resetAt >= options.gateAfterSeconds * 1000
+      if (!turnsDue && !timeDue) return downstream
       state.delete(agent.session)
-      return { kind: 'deny', reason: gateReason(options.gateAfter, CHINESE) }
+      return { kind: 'deny', reason: gateReason(options, CHINESE) }
     } catch {
       return downstream
     }

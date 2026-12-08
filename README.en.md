@@ -84,14 +84,24 @@ The call proceeds as soon as the model speaks.
 Open **Plugins → dsh-nudge**; the settings form sits between the description and
 the components (the row's **Configure** control opens the same form).
 
+Two independent signals, whichever fires first:
+
+- **Turns**: one reasoning/action round counts once, no matter how many tools it
+  calls;
+- **Wall-clock silence**: seconds since the model last said anything.
+
 | Setting | Default | Meaning |
 |---|---|---|
-| Reminder threshold (`silenceLimit`) | `3` | Silent model turns before one reminder |
-| Gate threshold (`gateAfter`) | `6` | Silent model turns before the next call is blocked; `0` disables |
+| Turn reminder threshold (`silenceLimit`) | `3` | Silent turns before one reminder; `0` disables this axis |
+| Time reminder threshold (`remindAfterSeconds`) | `180` s | Seconds of silence before one reminder, so a single long thought triggers; `0` disables this axis |
+| Turn gate threshold (`gateAfter`) | `6` | Silent turns before the next tool call is blocked; `0` disables this axis |
+| Time gate threshold (`gateAfterSeconds`) | `420` s | Seconds of silence before the next tool call is blocked; `0` disables this axis |
 | Preset (`preset`) | `*` | A preset id, or `*` for every preset; common: `standard` / `ptc` / `minimal` / `cordis` |
-| Reminder text (`reminder`) | by OS language | The sentence injected into the conversation |
+| Reminder text (`reminder`) | by OS language | The sentence injected into the conversation verbatim |
 
-The master switch is the plugin row toggle, and subagent sessions are always skipped.
+The two reminder axes and the two gate axes are OR-ed; set one to 0 to use only
+the other. The master switch is the plugin row toggle, and subagent sessions are
+always skipped.
 
 Values are stored through the standard settings machinery into the profile's
 `cordis.patch.yml`, survive restarts, and can be reset per field. The default
