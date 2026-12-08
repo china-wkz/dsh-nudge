@@ -128,17 +128,18 @@ export function apply(ctx, config) {
   /**
    * Per-session state:
    * - silent: consecutive thinking rounds with no user-facing text;
-   * - startedAt: when the current thinking round began;
-   * - turnMs: how long the previous thinking round took;
-   * - longTurn: sticky flag set by a round over the duration threshold, so a
-   *   later message cannot overwrite the signal before the next request.
+   * - lastEventAt: when the previous session event landed, so the next
+   *   assistant message measures only the request that followed it;
+   * - preStepMs: the older pre-step based measure, kept for comparison;
+   * - turnMs: the current round duration, measured from the previous event;
+   * - longTurn: sticky flag set by a round over the duration threshold.
    */
   const state = new WeakMap()
 
   const stateOf = (session) => {
     let current = state.get(session)
     if (current === undefined) {
-      current = { silent: 0, startedAt: null, turnMs: 0, longTurn: false }
+      current = { silent: 0, startedAt: null, preStepMs: 0, turnMs: 0, longTurn: false, lastEventAt: Date.now() }
       state.set(session, current)
     }
     return current
@@ -163,20 +164,33 @@ export function apply(ctx, config) {
   ctx.on('session/event', (session, event) => {
     try {
       if (session === undefined || event === undefined) return
+      const now = Date.now()
       if (event.type === 'assistant/message') {
-        const current = stateOf(session)
         if (hasText(event.data)) {
           state.delete(session)
-        } else {
-          current.silent += 1
-          current.turnMs = current.startedAt === null ? 0 : Math.max(0, Date.now() - current.startedAt)
-          if (options.turnSeconds > 0 && current.turnMs >= options.turnSeconds * 1000) {
-            current.longTurn = true
-          }
+          return
+        }
+        const current = stateOf(session)
+        const gap = Math.max(0, now - current.lastEventAt)
+        current.silent += 1
+        current.preStepMs = current.startedAt === null ? 0 : Math.max(0, now - current.startedAt)
+        current.turnMs = gap
+        current.lastEventAt = now
+        try {
+          appendFileSync(join(tmpdir(), 'dsh-nudge.log'), `${new Date().toISOString()} turn silent=${current.silent} gapMs=${gap} preStepMs=${current.preStepMs} limit=${options.silenceLimit} turnSeconds=${options.turnSeconds}\n`)
+        } catch {
+          // Diagnostics only.
+        }
+        if (options.turnSeconds > 0 && gap >= options.turnSeconds * 1000) {
+          current.longTurn = true
         }
         return
       }
-      if (event.type === 'turn/start') state.delete(session)
+      if (event.type === 'turn/start') {
+        state.delete(session)
+        return
+      }
+      stateOf(session).lastEventAt = now
     } catch {
       // Advisory plugin: never interfere with session logging.
     }
@@ -195,12 +209,13 @@ export function apply(ctx, config) {
       current.startedAt = startedAt
       if (!dueTurns && !dueTurn) return decision
       try {
-        appendFileSync(join(tmpdir(), 'dsh-nudge.log'), `${new Date().toISOString()} limit=${options.silenceLimit} turnSeconds=${options.turnSeconds} silent=${current.silent} turnMs=${current.turnMs} longTurn=${current.longTurn} turnsDue=${dueTurns} turnDue=${dueTurn}\n`)
+        appendFileSync(join(tmpdir(), 'dsh-nudge.log'), `${new Date().toISOString()} trigger limit=${options.silenceLimit} turnSeconds=${options.turnSeconds} silent=${current.silent} turnMs=${current.turnMs} preStepMs=${current.preStepMs} longTurn=${current.longTurn} turnsDue=${dueTurns} turnDue=${dueTurn}\n`)
       } catch {
         // Diagnostics only.
       }
       current.silent = 0
       current.turnMs = 0
+      current.preStepMs = 0
       current.longTurn = false
       return {
         ...decision,

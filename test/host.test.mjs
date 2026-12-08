@@ -81,6 +81,17 @@ function spokenStep(handlers, a, text = '我先改这个文件') {
   assert.equal((await preStep(handlers, a)).messages.length, 0)
 }
 
+// Speaking clears a pending long turn as well.
+{
+  const { handlers } = harness({ silenceLimit: 0, turnSeconds: 60 })
+  const a = agent()
+  await preStep(handlers, a)
+  advance(90)
+  silentStep(handlers, a)          // long turn pending
+  spokenStep(handlers, a)          // a reply to the user clears everything
+  assert.equal((await preStep(handlers, a)).messages.length, 0)
+}
+
 // Speaking resets both axes.
 {
   const { handlers } = harness({ silenceLimit: 2, turnSeconds: 60 })
