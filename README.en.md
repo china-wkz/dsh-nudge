@@ -25,7 +25,7 @@ comes first. **It only reminds; it never blocks a tool call.**
 - **Speaking resets both** — any assistant text or a new user turn zeroes both
   counts, so a model that keeps narrating is never interrupted.
 - **All presets by default** — reminders apply to every agent preset (PTC,
-  Minimal and Creator included); narrow it to one preset in settings.
+  Minimal and Creator included); pick any combination of presets in settings.
 - **Settings page** — sliders for the thresholds, multi-select buttons for the
   preset, a switch for subagents, and a box for the reminder text; colors follow
   the host's light/dark theme tokens.
@@ -110,8 +110,9 @@ field.
   the working rules. The list is a snapshot: regenerate it after a DSH upgrade
   that changes the Standard preset.
 - **Host plugin**:
-  - `session/event` counts silent turns and records how long each round took,
-    from `agent/pre-step` to the result;
+  - `session/event` counts silent turns and measures each round as the gap from
+    the previous session event to the assistant message, so tool execution time
+    is excluded;
   - `agent/pre-step` checks both thresholds, appends the reminder to the next
     request when one is crossed, and resets both counts;
   - no `tools/*` hook is registered, so no tool call can be blocked or rewritten.
