@@ -79,7 +79,7 @@ Open **Plugins → dsh-nudge**; the settings form sits between the description a
 the components (the row's **Configure** control opens the same form). Controls:
 
 - both thresholds are sliders with a live numeric readout;
-- the preset is a dropdown;
+- the preset is a multi-select button group (All / Standard / PTC / Minimal / Creator);
 - subagents are a switch;
 - the reminder text is a multi-line box.
 
