@@ -1,6 +1,6 @@
 {
   "name": "dsh-nudge",
-  "version": "3.5.1",
+  "version": "3.6.0",
   "private": true,
   "type": "module",
   "description": "标准模式增强：工作规范常驻，并在模型连续沉默时提醒。 / Standard-mode narration kit for DeepSeek Harness: keeps the working rules in the standard preset and nudges the model when it stays silent through tool calls.",
