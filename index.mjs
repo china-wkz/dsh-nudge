@@ -174,7 +174,8 @@ export function apply(ctx, config) {
       if (session === undefined || event === undefined) return
       const now = Date.now()
       if (event.type === 'assistant/message') {
-        if (hasText(event.data)) {
+        const message = event.data?.message ?? event.data
+        if (hasText(message)) {
           state.delete(session)
           return
         }

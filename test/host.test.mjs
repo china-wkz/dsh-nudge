@@ -29,13 +29,20 @@ const agent = (header = { delegationDepth: 0 }) => ({ session: { header } })
 const proceed = async () => ({ kind: 'proceed', messages: [] })
 const preStep = (handlers, a) => handlers.get('agent/pre-step')({ agent: a, step: 1 }, proceed)
 
+// The real payload nests the message: { turn, step, message, stream }.
 function silentStep(handlers, a) {
-  handlers.get('session/event')(a.session, { type: 'assistant/message', data: { content: [] } })
+  handlers.get('session/event')(a.session, {
+    type: 'assistant/message',
+    data: { turn: 1, step: 1, message: { role: 'assistant', content: [] }, stream: [] },
+  })
 }
 function spokenStep(handlers, a, text = '我先改这个文件') {
   handlers.get('session/event')(a.session, {
     type: 'assistant/message',
-    data: { content: [{ type: 'text', text }] },
+    data: {
+      turn: 1, step: 1, stream: [],
+      message: { role: 'assistant', content: [{ type: 'text', text }] },
+    },
   })
 }
 
