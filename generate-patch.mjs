@@ -46,9 +46,8 @@ const footer = [
   '# 常用设置项（改完等配置热重载，或重启一次）：',
   '#   enabled        true/false  总开关',
   '#   silenceLimit        3      回合提醒阈值（0 关闭）',
-  '#   remindAfterSeconds  180    时长提醒阈值，秒（0 关闭）',
-  '#   gateAfter           6      回合阻断阈值（0 关闭）',
-  '#   gateAfterSeconds    420    时长阻断阈值，秒（0 关闭）',
+  '#   turnSeconds         120    单次思考时长阈值，秒（0 关闭）',
+
   "#   preset              '*'    只对哪个预设生效",
   '#   reminder            ...    提醒正文',
   '#   enabled             true   总开关（等同插件行开关）',
@@ -58,9 +57,8 @@ const footer = [
   '      config:',
   '        enabled: true',
   '        silenceLimit: 3',
-  '        remindAfterSeconds: 180',
-  '        gateAfter: 6',
-  '        gateAfterSeconds: 420',
+  '        turnSeconds: 120',
+
   "        preset: '*'",
 ]
 

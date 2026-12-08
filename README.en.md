@@ -6,31 +6,29 @@ A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) plug
 for the failure mode where an agent quietly edits files for dozens of steps
 without telling you what it is doing.
 
-It keeps a short working-rules block in the standard preset, reminds the model
-when it goes silent, and after prolonged silence **blocks the next tool call**
-until the model says one sentence about where things stand.
+It keeps a short working-rules block in the standard preset, and when the model
+has been silent for too long it appends a reminder — triggered by either silent
+turns or wall-clock silence, whichever comes first. It only reminds; it never
+blocks a tool call.
 
 ## Features
 
 - **Always-on working rules** — the standard preset's persona carries the rule
   block: say what you are about to do before each tool call, and report after
   each completed stage.
-- **Silence-aware reminders** — after `silenceLimit` (default 3) consecutive
-  tool calls with no user-facing text, one reminder notice is appended. Any
-  assistant text or a new turn resets the count.
-- **Hard gate** — once the silence reaches `gateAfter` (default 6), the next
-  tool call is denied with a reason telling the model to describe the current
-  progress and next step, then retry. The model continues as soon as it speaks,
-  so the rule is enforced instead of merely suggested. Set `gateAfter` to 0 to
-  disable the gate.
-- **All presets by default** — reminders and the gate apply to every agent
-  preset (PTC, Minimal and Creator included); narrow it with `preset`. Subagent
-  sessions are skipped by default.
-- **Settings page** — the plugin detail page shows the reminder threshold, the
-  gate threshold and the reminder text.
-- **Interrupts only when needed** — the reminder is advisory; the gate fires
-  once after sustained silence and never vetoes ordinary calls. Every failure
-  path falls back to the downstream decision.
+- **Two reminder axes** — after `silenceLimit` (default 3) silent turns, or
+  a single turn longer than `turnSeconds` (default 120 s), a reminder is appended. One
+  turn is one reasoning/action round, no matter how many tools it calls; tool calls
+  never count, and one very long thought triggers the time axis on its own.
+- **Speaking resets both** — any assistant text or a new user turn zeroes the
+  counts, so a model that keeps narrating is never interrupted.
+- **All presets by default** — reminders apply to every agent preset (PTC,
+  Minimal and Creator included); narrow it with `preset`. Subagent sessions are
+  skipped by default.
+- **Settings page** — the plugin detail page shows all four settings, each with
+  a clear explanation.
+- **Never blocks** — the reminder is one appended message; it never vetoes,
+  rewrites or delays a tool call.
 - **No runtime dependencies** — Node built-ins and the DSH-provided config
   schema only.
 
@@ -70,14 +68,8 @@ Restart DSH after installing; the settings page loads with the web client.
 Open a session and give the agent a multi-step task. It should say what it is
 about to do before starting, and report after each completed stage.
 
-After three silent tool calls a reminder appears. If the silence reaches six,
-the next tool call is denied with:
-
-> You have gone 6 tool calls without telling the user anything. Say in one or
-> two sentences where things stand and what you will do next, then retry this
-> tool call.
-
-The call proceeds as soon as the model speaks.
+If it stays silent for three turns, or one turn takes longer than 120 seconds, a reminder appears in the
+conversation; the count resets as soon as the model speaks.
 
 ## Settings
 
@@ -88,25 +80,19 @@ Two independent signals, whichever fires first:
 
 - **Turns**: one reasoning/action round counts once, no matter how many tools it
   calls;
-- **Wall-clock silence**: seconds since the model last said anything.
+- **Single-turn duration**: how long one round took from request to result; tool calls do not count.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | Turn reminder threshold (`silenceLimit`) | `3` | Silent turns before one reminder; `0` disables this axis |
-| Time reminder threshold (`remindAfterSeconds`) | `180` s | Seconds of silence before one reminder, so a single long thought triggers; `0` disables this axis |
-| Turn gate threshold (`gateAfter`) | `6` | Silent turns before the next tool call is blocked; `0` disables this axis |
-| Time gate threshold (`gateAfterSeconds`) | `420` s | Seconds of silence before the next tool call is blocked; `0` disables this axis |
+| Single-turn duration threshold (`turnSeconds`) | `120` s | A round longer than this triggers a reminder on the next step; `0` disables this axis |
 | Preset (`preset`) | `*` | A preset id, or `*` for every preset; common: `standard` / `ptc` / `minimal` / `cordis` |
 | Reminder text (`reminder`) | by OS language | The sentence injected into the conversation verbatim |
 
-The two reminder axes and the two gate axes are OR-ed; set one to 0 to use only
-the other. The master switch is the plugin row toggle, and subagent sessions are
-always skipped.
-
-Values are stored through the standard settings machinery into the profile's
-`cordis.patch.yml`, survive restarts, and can be reset per field. The default
-reminder text follows the OS language (Chinese on Chinese systems, English
-otherwise).
+The two axes are OR-ed; set one to 0 to use only the other. The master switch is
+the plugin row toggle, and subagent sessions are always skipped. Values are
+stored through the standard settings machinery into the profile's
+`cordis.patch.yml`, survive restarts, and can be reset per field.
 
 ## How it works
 
@@ -114,15 +100,15 @@ otherwise).
   Standard plugin list unchanged, except that the persona gets a `suffix` with
   the working rules. The list is a snapshot: regenerate it after a DSH upgrade
   that changes the Standard preset.
-- **Host plugin** — counts silent steps on `tools/post-execute` and appends the
-  reminder; on `tools/pre-execute` it returns a `deny` decision once the gate
-  threshold is crossed, so the model must speak before retrying.
+- **Host plugin** — `session/event` tracks silent turns and the start of the
+  silent run; `agent/pre-step` checks both thresholds and appends the reminder
+  to the next request.
 
 ## Development
 
 ```bash
 node test/client.test.mjs   # client module, slot registration, form rendering
-node test/host.test.mjs     # reminder, gate, preset filter, fallbacks (needs @deepseek-ai/schemastery)
+node test/host.test.mjs     # two reminder axes, resets, preset filter, fallbacks (needs @deepseek-ai/schemastery)
 ```
 
 `generate-patch.mjs` rebuilds `cordis.patch.yml` from the installed DSH's
@@ -136,8 +122,8 @@ version.
   the diff rather than assuming it still matches.
 - The settings page needs a DSH release whose Plugins page declares the
   `plugins.bundle.config` / `plugins.row.config` slots (0.2.x).
-- A gated call appears as a failed tool call with a reason; that is the intended
-  constraint. Set `gateAfter` to 0 to keep reminders only.
+- The reminder is advisory: a model that ignores it will keep working silently.
+  Lower the thresholds or adjust the reminder text.
 
 ## License
 

@@ -110,9 +110,7 @@ const state = {
   saving: false,
   failed: false,
   silenceLimit: { text: '3', overridden: false, invalid: false },
-  remindAfterSeconds: { text: '180', overridden: false, invalid: false },
-  gateAfter: { text: '6', overridden: false, invalid: false },
-  gateAfterSeconds: { text: '420', overridden: false, invalid: false },
+  turnSeconds: { text: '180', overridden: false, invalid: false },
   preset: { text: '*', overridden: false, invalid: false },
   reminder: { text: 'hello', overridden: false, invalid: false },
 }

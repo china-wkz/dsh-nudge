@@ -1,15 +1,13 @@
 /**
  * dsh-nudge - narration kit.
  *
- * Counts two independent signals, whichever crosses first:
- * - silent model turns: a turn is one reasoning/action round, no matter how
- *   many tools it calls;
- * - wall-clock silence: how long it has been since the model last said
- *   anything, so one very long thought triggers on its own.
+ * Tool calls never count. Two signals, either one triggers a reminder on the
+ * next step:
+ * - how many consecutive thinking rounds produced no user-facing text;
+ * - how long a single thinking round took, so one very long thought is enough.
  *
- * Any assistant text or a new user turn resets both. After the reminder
- * threshold a notice is appended to the next request; past the gate threshold
- * the next tool call is denied until the model says something.
+ * Any assistant text or a new user turn resets both. The reminder is appended
+ * to the next request; nothing is ever blocked.
  *
  * Every failure path falls back to the downstream decision.
  */
@@ -40,23 +38,22 @@ const DEFAULT_SUMMARY = CHINESE ? '工作规范：先说明再继续' : 'Narrati
 
 /**
  * Row configuration. Volatile fields are editable from the Plugins page.
- * Reminder and gate each fire when either their turn threshold or their time
- * threshold is crossed; 0 disables that axis.
+ * Tool calls never count; only silent thinking rounds and single-turn duration.
  */
 export const Config = z.object({
   enabled: z.boolean().default(true).description('插件总开关'),
   silenceLimit: z.number().step(1).min(0).default(3)
-    .description('提醒：连续多少个回合没说话就提醒；0 关闭该轴').volatile(),
-  remindAfterSeconds: z.number().step(1).min(0).default(180)
-    .description('提醒：连续多少秒没说话就提醒；0 关闭该轴').volatile(),
-  gateAfter: z.number().step(1).min(0).default(6)
-    .description('阻断：连续多少个回合没说话就阻断；0 关闭该轴').volatile(),
-  gateAfterSeconds: z.number().step(1).min(0).default(420)
-    .description('阻断：连续多少秒没说话就阻断；0 关闭该轴').volatile(),
+    .description('连续多少个思考回合没说话就提醒；0 关闭该轴').volatile(),
+  turnSeconds: z.number().step(1).min(0).default(120)
+    .description('单次思考超过多少秒就在下一步提醒；0 关闭该轴').volatile(),
   preset: z.string().default('*')
     .description('只对哪个预设生效，* 表示全部').volatile(),
   reminder: z.string().default(DEFAULT_REMINDER)
     .description('提醒正文').volatile(),
+  // 已废弃的旧字段，仅为兼容已保存的配置保留，不再参与任何判断。
+  remindAfterSeconds: z.number().min(0).default(0).description('已废弃'),
+  gateAfter: z.number().min(0).default(0).description('已废弃'),
+  gateAfterSeconds: z.number().min(0).default(0).description('已废弃'),
 })
 
 /** Freeze a freshly built message tree the way the message helpers do. */
@@ -98,9 +95,7 @@ function resolveConfig(config) {
   return {
     enabled: typeof source.enabled === 'boolean' ? source.enabled : true,
     silenceLimit: count(source.silenceLimit, 3),
-    remindAfterSeconds: count(source.remindAfterSeconds, 180),
-    gateAfter: count(source.gateAfter, 6),
-    gateAfterSeconds: count(source.gateAfterSeconds, 420),
+    turnSeconds: count(source.turnSeconds, 120),
     preset: typeof source.preset === 'string' && source.preset.trim() !== ''
       ? source.preset.trim()
       : '*',
@@ -110,19 +105,8 @@ function resolveConfig(config) {
   }
 }
 
-/** Model-facing reason the gate returns to the blocked call. */
-function gateReason(options, chinese) {
-  const turns = options.gateAfter > 0 ? `${options.gateAfter} 个回合` : ''
-  const seconds = options.gateAfterSeconds > 0 ? `${options.gateAfterSeconds} 秒` : ''
-  const by = [turns, seconds].filter(Boolean).join('或')
-  return chinese
-    ? `你已经连续 ${by}没有对用户说话。先用一两句话说明当前进度和下一步，然后重新调用这个工具。`
-    : `You have gone ${by} without telling the user anything. `
-      + 'Say in one or two sentences where things stand and what you will do next, then retry this tool call.'
-}
-
 /**
- * Install the reminder and gate listeners.
+ * Install the reminder listeners.
  * @param {object} ctx - plugin context; listeners are disposed with it.
  * @param {object} [config] - row config from the composition.
  */
@@ -130,14 +114,18 @@ export function apply(ctx, config) {
   const options = resolveConfig(config)
   if (!options.enabled) return
 
-  /** Per-session silence: turn count, run start, and when the last reminder fired. */
+  /**
+   * Per-session state:
+   * - silent: consecutive thinking rounds with no user-facing text;
+   * - startedAt: when the current thinking round began;
+   * - turnMs: how long the previous thinking round took.
+   */
   const state = new WeakMap()
 
   const stateOf = (session) => {
     let current = state.get(session)
     if (current === undefined) {
-      const now = Date.now()
-      current = { silent: 0, resetAt: now, nudgedTurn: 0, nudgedAt: now }
+      current = { silent: 0, startedAt: null, turnMs: 0 }
       state.set(session, current)
     }
     return current
@@ -157,13 +145,18 @@ export function apply(ctx, config) {
     }
   }
 
-  // Count turns without user-facing text; any text or a new turn starts over.
+  // A thinking round ends with one assistant message: text resets, silence counts.
   ctx.on('session/event', (session, event) => {
     try {
       if (session === undefined || event === undefined) return
       if (event.type === 'assistant/message') {
-        if (hasText(event.data)) state.delete(session)
-        else stateOf(session).silent += 1
+        const current = stateOf(session)
+        if (hasText(event.data)) {
+          state.delete(session)
+        } else {
+          current.silent += 1
+          current.turnMs = current.startedAt === null ? 0 : Math.max(0, Date.now() - current.startedAt)
+        }
         return
       }
       if (event.type === 'turn/start') state.delete(session)
@@ -172,46 +165,25 @@ export function apply(ctx, config) {
     }
   })
 
-  // Reminder: appended to the next request instead of waiting for a tool call.
+  // Decide on entry, then stamp the start of this thinking round.
   ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
+    const startedAt = Date.now()
     const decision = await next()
     try {
       if (decision.kind === 'reject' || signal?.aborted || !inScope(agent)) return decision
       const current = stateOf(agent.session)
-      const now = Date.now()
-      const turnsDue = options.silenceLimit > 0
-        && current.silent >= options.silenceLimit
-        && current.silent - current.nudgedTurn >= options.silenceLimit
-      const timeDue = options.remindAfterSeconds > 0
-        && now - current.nudgedAt >= options.remindAfterSeconds * 1000
-      if (!turnsDue && !timeDue) return decision
-      current.nudgedTurn = current.silent
-      current.nudgedAt = now
+      const dueTurns = options.silenceLimit > 0 && current.silent >= options.silenceLimit
+      const dueTurn = options.turnSeconds > 0 && current.turnMs >= options.turnSeconds * 1000
+      current.startedAt = startedAt
+      if (!dueTurns && !dueTurn) return decision
+      current.silent = 0
+      current.turnMs = 0
       return {
         ...decision,
         messages: [...decision.messages, reminderMessage(options.reminder, DEFAULT_SUMMARY)],
       }
     } catch {
       return decision
-    }
-  })
-
-  // Gate: silence past the hard threshold refuses the next tool call.
-  ctx.on('tools/pre-execute', async (exec, next) => {
-    const downstream = await next()
-    try {
-      const agent = exec?.agent
-      if (downstream.kind !== 'allow' || !inScope(agent)) return downstream
-      const current = stateOf(agent.session)
-      const now = Date.now()
-      const turnsDue = options.gateAfter > 0 && current.silent >= options.gateAfter
-      const timeDue = options.gateAfterSeconds > 0
-        && now - current.resetAt >= options.gateAfterSeconds * 1000
-      if (!turnsDue && !timeDue) return downstream
-      state.delete(agent.session)
-      return { kind: 'deny', reason: gateReason(options, CHINESE) }
-    } catch {
-      return downstream
     }
   })
 }
