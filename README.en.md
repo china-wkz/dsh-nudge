@@ -111,7 +111,7 @@ field.
   that changes the Standard preset.
 - **Host plugin**:
   - `session/event` counts silent turns and measures each round as the gap from
-    the previous session event to the assistant message, so tool execution time
+    the previous session event (or this request start) to the assistant message, so tool execution time
     is excluded;
   - `agent/pre-step` checks both thresholds, appends the reminder to the next
     request when one is crossed, and resets both counts;
