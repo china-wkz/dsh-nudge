@@ -61,7 +61,6 @@ assert.equal(typeof client.apply, 'function')
 assert.deepEqual(client.inject, ['slots', 'locale', 'configForms'])
 
 const registrations = []
-let servedCallback
 const ctx = {
   effect(fn) {
     const value = fn()
@@ -82,10 +81,6 @@ const ctx = {
         getSnapshot() { return { status: 'ready', writable: true } },
       }
     },
-    whileServed(_names, callback) {
-      servedCallback = callback
-      callback()
-    },
   },
   slots: {
     inject(_slot, callback) {
@@ -99,7 +94,6 @@ const ctx = {
 }
 
 client.apply(ctx)
-assert.equal(servedCallback === undefined, false)
 assert.equal(registrations.length, 1)
 assert.equal(registrations[0].options.name, 'plugins.row.config')
 assert.equal(registrations[0].options.key, 'dsh-nudge#standard-mode-kit')

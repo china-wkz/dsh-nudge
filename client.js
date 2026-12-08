@@ -145,13 +145,12 @@ function apply(ctx) {
   const t = ctx.locale.bind(NS)
   const card = new NudgeCardController(ctx.configForms.get(ENTRY_ID))
   ctx.effect(() => () => { card.dispose() }, `dsh-nudge: form subscription`)
-  ctx.effect(() => ctx.configForms.whileServed([ENTRY_ID], () => ctx.slots.inject(`plugins.row.config`, () => ctx.slots.register({
+  ctx.slots.inject(`plugins.row.config`, () => ctx.slots.register({
     name: `plugins.row.config`,
     key: ROW_KEY,
     locale: NS,
-    label: () => t(`title`),
     inject: () => card.inject(),
-  }, NudgeCard))), `dsh-nudge: settings page`)
+  }, NudgeCard))
 }
 
 exports.NS = NS
