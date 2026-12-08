@@ -181,16 +181,20 @@ export function apply(ctx, config) {
         }
         const current = stateOf(session)
         const gap = Math.max(0, now - current.lastEventAt)
+        const fromStep = current.startedAt === null ? 0 : Math.max(0, now - current.startedAt)
+        // The first message of a turn can have no preceding event, so fall back
+        // to the request start; later rounds use the event gap directly.
+        const duration = gap >= 1000 ? gap : (fromStep > 0 ? fromStep : gap)
         current.silent += 1
-        current.preStepMs = current.startedAt === null ? 0 : Math.max(0, now - current.startedAt)
-        current.turnMs = gap
+        current.preStepMs = fromStep
+        current.turnMs = duration
         current.lastEventAt = now
         try {
-          appendFileSync(join(tmpdir(), 'dsh-nudge.log'), `${new Date().toISOString()} turn silent=${current.silent} gapMs=${gap} preStepMs=${current.preStepMs} limit=${options.silenceLimit} turnSeconds=${options.turnSeconds}\n`)
+          appendFileSync(join(tmpdir(), 'dsh-nudge.log'), `${new Date().toISOString()} turn silent=${current.silent} durationMs=${duration} gapMs=${gap} preStepMs=${current.preStepMs} limit=${options.silenceLimit} turnSeconds=${options.turnSeconds}\n`)
         } catch {
           // Diagnostics only.
         }
-        if (options.turnSeconds > 0 && gap >= options.turnSeconds * 1000) {
+        if (options.turnSeconds > 0 && duration >= options.turnSeconds * 1000) {
           current.longTurn = true
         }
         return
