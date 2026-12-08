@@ -1,0 +1,61 @@
+{
+  "name": "dsh-nudge",
+  "version": "1.5.0",
+  "private": true,
+  "type": "module",
+  "description": "Standard-mode narration kit for DeepSeek Harness: keeps the working rules in the standard preset and nudges the model when it stays silent through tool calls.",
+  "license": "MIT",
+  "author": "china-wkz",
+  "homepage": "https://github.com/china-wkz/dsh-nudge#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/china-wkz/dsh-nudge.git"
+  },
+  "bugs": {
+    "url": "https://github.com/china-wkz/dsh-nudge/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "agent-preset",
+    "reminder",
+    "narration"
+  ],
+  "icon": "./icon.svg",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.mjs",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg"
+  ],
+  "scripts": {
+    "test": "node test/client.test.mjs && node test/host.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
+    },
+    "compatibility": {
+      "dsh": ">=0.2.0-rc.1 <0.3.0-0"
+    }
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0-rc.1 <0.3.0-0"
+  }
+}
