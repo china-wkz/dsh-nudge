@@ -44,11 +44,9 @@ export const Config = z.object({
   gateAfter: z.number().step(1).min(0).default(6)
     .description('连续多少次没说话就阻断下一次工具调用；0 表示不阻断').volatile(),
   preset: z.string().default('*')
-    .description('只对哪个预设生效，* 表示全部'),
-  skipSubagents: z.boolean().default(true).description('跳过子代理会话'),
+    .description('只对哪个预设生效，* 表示全部').volatile(),
   reminder: z.string().default(DEFAULT_REMINDER)
     .description('提醒正文').volatile(),
-  summary: z.string().default(DEFAULT_SUMMARY).description('会话里显示的摘要'),
 })
 
 /** Freeze a freshly built message tree the way the message helpers do. */
@@ -91,13 +89,9 @@ function resolveConfig(config) {
     preset: typeof source.preset === 'string' && source.preset.trim() !== ''
       ? source.preset.trim()
       : '*',
-    skipSubagents: typeof source.skipSubagents === 'boolean' ? source.skipSubagents : true,
     reminder: typeof source.reminder === 'string' && source.reminder.trim() !== ''
       ? source.reminder
       : DEFAULT_REMINDER,
-    summary: typeof source.summary === 'string' && source.summary.trim() !== ''
-      ? source.summary
-      : DEFAULT_SUMMARY,
   }
 }
 
@@ -128,8 +122,7 @@ export function apply(ctx, config) {
     try {
       if (agent === undefined || agent.session === undefined) return false
       const header = agent.session.header
-      if (options.skipSubagents
-        && (header?.origin === 'subagent' || (header?.delegationDepth ?? 0) > 0)) return false
+      if (header?.origin === 'subagent' || (header?.delegationDepth ?? 0) > 0) return false
       if (options.preset === '*') return true
       const presets = ctx.get('agentPresets')
       if (presets === undefined) return false
@@ -187,7 +180,7 @@ export function apply(ctx, config) {
         // Remind on every multiple of the soft threshold; the gate escalates
         // separately and is not cancelled by a notice.
         if (count % options.silenceLimit === 0) {
-          reminder = reminderMessage(options.reminder, options.summary)
+          reminder = reminderMessage(options.reminder, DEFAULT_SUMMARY)
         }
       }
     } catch {

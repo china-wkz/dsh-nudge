@@ -88,15 +88,10 @@ the components (the row's **Configure** control opens the same form).
 |---|---|---|
 | Reminder threshold (`silenceLimit`) | `3` | Silent tool calls before one reminder |
 | Gate threshold (`gateAfter`) | `6` | Silent tool calls before the next call is blocked; `0` disables |
+| Preset (`preset`) | `*` | A preset id, or `*` for every preset; common: `standard` / `ptc` / `minimal` / `cordis` |
 | Reminder text (`reminder`) | by OS language | The sentence injected into the conversation |
 
-Config-only fields:
-
-| Config | Default | Meaning |
-|---|---|---|
-| `preset` | `*` | Limit to one preset id; `*` means every preset |
-| `skipSubagents` | `true` | Do not nudge subagent sessions |
-| `enabled` | `true` | Master switch |
+The master switch is the plugin row toggle, and subagent sessions are always skipped.
 
 Values are stored through the standard settings machinery into the profile's
 `cordis.patch.yml`, survive restarts, and can be reset per field. The default

@@ -111,6 +111,7 @@ const state = {
   failed: false,
   silenceLimit: { text: '3', overridden: false, invalid: false },
   gateAfter: { text: '6', overridden: false, invalid: false },
+  preset: { text: '*', overridden: false, invalid: false },
   reminder: { text: 'hello', overridden: false, invalid: false },
 }
 const props = {

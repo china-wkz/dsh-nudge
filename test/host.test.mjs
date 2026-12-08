@@ -102,15 +102,11 @@ async function countCalls(handlers, a, n) {
   assert.equal(await countCalls(handlers, agent(), 6), 0)
 }
 
-// Subagents stay skipped unless configured otherwise.
+// Subagent sessions are always skipped.
 {
-  const skip = harness()
+  const { handlers } = harness()
   const child = agent({ origin: 'subagent', delegationDepth: 1 })
-  assert.equal(await countCalls(skip.handlers, child, 9), 0)
-
-  const allowChild = harness({ skipSubagents: false })
-  const child2 = agent({ origin: 'subagent', delegationDepth: 1 })
-  assert.equal(await countCalls(allowChild.handlers, child2, 3), 1)
+  assert.equal(await countCalls(handlers, child, 9), 0)
 }
 
 // Invalid values fall back to the defaults.
