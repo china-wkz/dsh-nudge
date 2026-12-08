@@ -119,6 +119,11 @@ function resolveConfig(config) {
 export function apply(ctx, config) {
   const options = resolveConfig(config)
   if (!options.enabled) return
+  try {
+    appendFileSync(join(tmpdir(), 'dsh-nudge.log'), `${new Date().toISOString()} config limit=${options.silenceLimit} turnSeconds=${options.turnSeconds} preset=${options.preset} skipSubagents=${options.skipSubagents}\n`)
+  } catch {
+    // Diagnostics only.
+  }
 
   /**
    * Per-session state:
@@ -189,12 +194,10 @@ export function apply(ctx, config) {
         || (options.turnSeconds > 0 && current.turnMs >= options.turnSeconds * 1000)
       current.startedAt = startedAt
       if (!dueTurns && !dueTurn) return decision
-      if (process.env.DSH_NUDGE_DEBUG === '1') {
-        try {
-          appendFileSync(join(tmpdir(), 'dsh-nudge.log'), `${new Date().toISOString()} silent=${current.silent} turnMs=${current.turnMs} longTurn=${current.longTurn} turnsDue=${dueTurns} turnDue=${dueTurn}\n`)
-        } catch {
-          // Diagnostics only.
-        }
+      try {
+        appendFileSync(join(tmpdir(), 'dsh-nudge.log'), `${new Date().toISOString()} limit=${options.silenceLimit} turnSeconds=${options.turnSeconds} silent=${current.silent} turnMs=${current.turnMs} longTurn=${current.longTurn} turnsDue=${dueTurns} turnDue=${dueTurn}\n`)
+      } catch {
+        // Diagnostics only.
       }
       current.silent = 0
       current.turnMs = 0
