@@ -123,6 +123,8 @@ const props = {
 }
 const page = bundleReg.component(props)
 assert.ok(page)
+assert.equal(page.type, 'div')
+assert.equal(page.props.children.length, 6)
 const summary = bundleReg.component({ ...props, view: 'summary' })
 assert.equal(summary, 'description')
 
