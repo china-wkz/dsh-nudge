@@ -216,6 +216,25 @@ function spokenStep(handlers, a, text = '我先改这个文件') {
   assert.equal((await preStep(handlers, a)).messages.length, 1)
 }
 
+// Volatile fields arrive as { get } references and must be unwrapped.
+{
+  const { handlers } = harness({
+    silenceLimit: { get: () => 2 },
+    turnSeconds: { get: () => 60 },
+    presets: { get: () => ['standard'] },
+    skipSubagents: { get: () => true },
+    reminder: { get: () => 'hi there' },
+  })
+  const a = agent()
+  await preStep(handlers, a)
+  silentStep(handlers, a)
+  assert.equal((await preStep(handlers, a)).messages.length, 0)
+  silentStep(handlers, a)
+  const decision = await preStep(handlers, a)
+  assert.equal(decision.messages.length, 1)
+  assert.equal(decision.messages[0].content[0].text, 'hi there')
+}
+
 // Master switch: no listeners at all.
 {
   const { handlers } = harness({ enabled: false })

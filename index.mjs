@@ -91,27 +91,40 @@ function hasText(message) {
     && block.text.trim() !== '')
 }
 
+/** Unwrap a volatile config reference; plain values pass through. */
+function unwrap(value) {
+  if (value !== null && typeof value === 'object' && typeof value.get === 'function') {
+    try {
+      return value.get()
+    } catch {
+      return undefined
+    }
+  }
+  return value
+}
+
 /** Non-negative integer or the fallback. */
 function count(value, fallback) {
-  return Number.isSafeInteger(value) && value >= 0 ? value : fallback
+  const plain = unwrap(value)
+  return Number.isSafeInteger(plain) && plain >= 0 ? plain : fallback
 }
 
 /** Apply the row config defensively: bad values fall back to defaults. */
 function resolveConfig(config) {
   const source = config ?? {}
   return {
-    enabled: typeof source.enabled === 'boolean' ? source.enabled : true,
+    enabled: typeof unwrap(source.enabled) === 'boolean' ? unwrap(source.enabled) : true,
     silenceLimit: count(source.silenceLimit, 3),
     turnSeconds: count(source.turnSeconds, 120),
-    preset: typeof source.preset === 'string' && source.preset.trim() !== ''
-      ? source.preset.trim()
+    preset: typeof unwrap(source.preset) === 'string' && unwrap(source.preset).trim() !== ''
+      ? unwrap(source.preset).trim()
       : '*',
-    presets: Array.isArray(source.presets)
-      ? source.presets.filter(value => typeof value === 'string' && value.trim() !== '')
+    presets: Array.isArray(unwrap(source.presets))
+      ? unwrap(source.presets).filter(value => typeof value === 'string' && value.trim() !== '')
       : [],
-    skipSubagents: typeof source.skipSubagents === 'boolean' ? source.skipSubagents : true,
-    reminder: typeof source.reminder === 'string' && source.reminder.trim() !== ''
-      ? source.reminder
+    skipSubagents: typeof unwrap(source.skipSubagents) === 'boolean' ? unwrap(source.skipSubagents) : true,
+    reminder: typeof unwrap(source.reminder) === 'string' && unwrap(source.reminder).trim() !== ''
+      ? unwrap(source.reminder)
       : DEFAULT_REMINDER,
   }
 }
