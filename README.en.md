@@ -36,7 +36,7 @@ comes first. **It only reminds; it never blocks a tool call.**
 
 ## Requirements
 
-DSH `0.2.0-rc.1` up to (not including) `0.3.0`.
+DSH `0.3.0-rc.2` up to (not including) `0.4.0`.
 
 ## Install
 
